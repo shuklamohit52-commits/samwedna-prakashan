@@ -61,6 +61,12 @@ import { signInWithGoogle, savePublicSettingToFirestore } from '../services/fire
 import { ExamLogo } from '../components/ExamLogo';
 import { ExamSubItem } from '../data/examsData';
 import { getBookDigitalPrice, getBookGallerySlides, getBookProductType } from '../utils/bookHelpers';
+import {
+  CURRENT_AFFAIRS_TOPICS,
+  getTopicDefinition,
+  normalizeCurrentAffairCategory
+} from '../utils/currentAffairsTopics';
+import { TopicIconGlyph } from '../components/TopicLogo';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 import { 
@@ -212,7 +218,8 @@ export const AdminPanelView: React.FC = () => {
   const [caTitle, setCaTitle] = useState('');
   const [caHindiTitle, setCaHindiTitle] = useState('');
   const [caDate, setCaDate] = useState('14 October 2026');
-  const [caCategory, setCaCategory] = useState('Polity & Constitution');
+  const [caCategory, setCaCategory] = useState('National & Polity Affairs');
+  const [caListFilterTopic, setCaListFilterTopic] = useState<string>('All');
   const [caSummary, setCaSummary] = useState('');
   const [caHindiSummary, setCaHindiSummary] = useState('');
   const [caFullContent, setCaFullContent] = useState('');
@@ -427,7 +434,7 @@ export const AdminPanelView: React.FC = () => {
     setCaTitle(article.title);
     setCaHindiTitle(article.hindiTitle || '');
     setCaDate(article.date);
-    setCaCategory(article.category);
+    setCaCategory(normalizeCurrentAffairCategory(article.category));
     setCaSummary(article.summary);
     setCaHindiSummary(article.hindiSummary || '');
     setCaFullContent(article.fullContent || article.summary);
@@ -1965,20 +1972,60 @@ export const AdminPanelView: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="block font-semibold text-slate-700">Category</label>
+                  <label className="block font-semibold text-slate-700">Current Affairs Topic (15 Exam Topics) *</label>
                   <select
                     value={caCategory}
-                    onChange={(e) => setCaCategory(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500 bg-white"
+                    onChange={(e) => {
+                      const nextTopic = e.target.value;
+                      setCaCategory(nextTopic);
+                      if (!editingCaId && !caImageFileName) {
+                        const topicDef = getTopicDefinition(nextTopic);
+                        setCaImageUrl(topicDef.defaultBanner);
+                      }
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500 bg-white font-semibold text-slate-800"
                   >
-                    <option value="Polity & Constitution">Polity & Constitution</option>
-                    <option value="Economy & Banking">Economy & Banking</option>
-                    <option value="Science & Technology">Science & Technology</option>
-                    <option value="Environment">Environment</option>
-                    <option value="National">National</option>
-                    <option value="International Relations">International Relations</option>
-                    <option value="Defense & Security">Defense & Security</option>
+                    {CURRENT_AFFAIRS_TOPICS.map((topic) => (
+                      <option key={topic.id} value={topic.name}>
+                        {topic.name} ({topic.hindiName})
+                      </option>
+                    ))}
                   </select>
+                </div>
+              </div>
+
+              {/* Quick Visual Topic Picker */}
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-semibold text-slate-500 block">
+                  Quick-select Topic:
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {CURRENT_AFFAIRS_TOPICS.map((topic) => {
+                    const isSelected = caCategory === topic.name;
+                    return (
+                      <button
+                        key={topic.id}
+                        type="button"
+                        onClick={() => {
+                          setCaCategory(topic.name);
+                          if (!editingCaId && !caImageFileName) {
+                            setCaImageUrl(topic.defaultBanner);
+                          }
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        <TopicIconGlyph
+                          iconKey={topic.iconKey}
+                          className={`w-3.5 h-3.5 ${isSelected ? 'text-white' : topic.iconColor}`}
+                        />
+                        <span>{topic.name}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -2429,88 +2476,146 @@ export const AdminPanelView: React.FC = () => {
             </form>
           </div>
 
-          {/* Published Articles List with Banner Previews */}
+          {/* Published Articles List with Topic Filter & Banner Previews */}
           <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 space-y-6 shadow-sm">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
               <div>
                 <h3 className="text-base font-bold text-slate-900 font-display">
-                  Published Current Affairs & Topic Banners ({currentAffairs.length})
+                  Published Current Affairs &amp; Topic Banners ({currentAffairs.length})
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Update banners, replace image assets, or edit article copy anytime.
+                  Filter by any of the 15 topics, edit article copy or topic assignment, or replace banner images.
                 </p>
               </div>
+
+              <select
+                value={caListFilterTopic}
+                onChange={(e) => setCaListFilterTopic(e.target.value)}
+                aria-label="Filter published articles by topic"
+                className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white text-slate-800 focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="All">All Topics ({currentAffairs.length})</option>
+                {CURRENT_AFFAIRS_TOPICS.map((topic) => {
+                  const count = currentAffairs.filter(
+                    (a) => normalizeCurrentAffairCategory(a.category) === topic.name
+                  ).length;
+                  return (
+                    <option key={topic.id} value={topic.name}>
+                      {topic.name} ({count})
+                    </option>
+                  );
+                })}
+              </select>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {currentAffairs.map((article) => {
-                const bannerSrc = article.imageUrl || article.bannerImage || 'https://images.unsplash.com/photo-1541872703-74c5e44368f9?auto=format&fit=crop&w=1200&q=80';
+            {(() => {
+              const visibleCaList = currentAffairs.filter(
+                (a) =>
+                  caListFilterTopic === 'All' ||
+                  normalizeCurrentAffairCategory(a.category) === caListFilterTopic
+              );
+
+              if (visibleCaList.length === 0) {
                 return (
-                  <div 
-                    key={article.id} 
-                    className="border border-slate-200 rounded-2xl overflow-hidden hover:shadow-md transition-shadow flex flex-col justify-between bg-white"
-                  >
-                    {/* Topic Banner Thumbnail */}
-                    <div className="relative w-full h-32 bg-slate-900">
-                      <img 
-                        src={bannerSrc} 
-                        alt={article.title} 
-                        className="w-full h-full object-cover" 
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent" />
-                      <div className="absolute top-2 left-2">
-                        <span className="px-2 py-0.5 rounded-md bg-indigo-600/90 text-white text-[10px] font-bold">
-                          {article.category}
-                        </span>
-                      </div>
-                      <div className="absolute bottom-2 left-3 right-3 text-white text-xs">
-                        <span className="text-[10px] text-slate-300 block">{article.date}</span>
-                        <h4 className="font-bold text-xs truncate text-white">{article.title}</h4>
-                      </div>
-                    </div>
-
-                    {/* Content Excerpt & Controls */}
-                    <div className="p-4 space-y-3">
-                      {article.hindiTitle && (
-                        <p className="text-[11px] text-slate-500 line-clamp-1 italic font-medium">
-                          {article.hindiTitle}
-                        </p>
-                      )}
-                      <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
-                        {article.summary}
-                      </p>
-
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
-                        <span className="text-[10px] text-slate-400 font-mono">ID: {article.id}</span>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleEditCurrentAffair(article)}
-                            className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg font-bold text-xs flex items-center gap-1 cursor-pointer transition-colors"
-                          >
-                            <Edit3 className="w-3 h-3" />
-                            <span>Edit Banner</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (confirm(`Delete article "${article.title}"?`)) {
-                                deleteCurrentAffair(article.id);
-                              }
-                            }}
-                            className="p-1 text-slate-400 hover:text-rose-600 rounded-lg cursor-pointer transition-colors"
-                            title="Delete Article"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
+                  <div className="p-8 text-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 space-y-2">
+                    <p className="text-sm font-semibold text-slate-700">
+                      No articles published in &ldquo;{caListFilterTopic}&rdquo; yet.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (caListFilterTopic !== 'All') {
+                          setCaCategory(caListFilterTopic);
+                          const def = getTopicDefinition(caListFilterTopic);
+                          if (!editingCaId && !caImageFileName) {
+                            setCaImageUrl(def.defaultBanner);
+                          }
+                        }
+                        window.scrollTo({ top: 320, behavior: 'smooth' });
+                      }}
+                      className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
+                    >
+                      Upload into {caListFilterTopic}
+                    </button>
                   </div>
                 );
-              })}
-            </div>
+              }
+
+              return (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {visibleCaList.map((article) => {
+                    const canonicalTopic = normalizeCurrentAffairCategory(article.category);
+                    const topicDef = getTopicDefinition(canonicalTopic);
+                    const bannerSrc = article.imageUrl || article.bannerImage || topicDef.defaultBanner;
+                    return (
+                      <div
+                        key={article.id}
+                        className="border border-slate-200 rounded-2xl overflow-hidden hover:shadow-md transition-shadow flex flex-col justify-between bg-white"
+                      >
+                        {/* Topic Banner Thumbnail */}
+                        <div className="relative w-full h-32 bg-slate-900">
+                          <img
+                            src={bannerSrc}
+                            alt={article.title}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent" />
+                          <div className="absolute top-2 left-2">
+                            <span className="px-2 py-0.5 rounded-md bg-indigo-600/90 text-white text-[10px] font-bold">
+                              {canonicalTopic}
+                            </span>
+                          </div>
+                          <div className="absolute bottom-2 left-3 right-3 text-white text-xs">
+                            <span className="text-[10px] text-slate-300 block">{article.date}</span>
+                            <h4 className="font-bold text-xs truncate text-white">{article.title}</h4>
+                          </div>
+                        </div>
+
+                        {/* Content Excerpt & Controls */}
+                        <div className="p-4 space-y-3">
+                          {article.hindiTitle && (
+                            <p className="text-[11px] text-slate-500 line-clamp-1 italic font-medium">
+                              {article.hindiTitle}
+                            </p>
+                          )}
+                          <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
+                            {article.summary}
+                          </p>
+
+                          <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+                            <span className="text-[10px] text-slate-400 font-mono">ID: {article.id}</span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleEditCurrentAffair(article)}
+                                className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg font-bold text-xs flex items-center gap-1 cursor-pointer transition-colors"
+                              >
+                                <Edit3 className="w-3 h-3" />
+                                <span>Edit Article</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (confirm(`Delete article "${article.title}"?`)) {
+                                    deleteCurrentAffair(article.id);
+                                  }
+                                }}
+                                className="p-1 text-slate-400 hover:text-rose-600 rounded-lg cursor-pointer transition-colors"
+                                title="Delete Article"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
