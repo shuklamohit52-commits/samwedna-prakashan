@@ -61,6 +61,7 @@ import { signInWithGoogle, savePublicSettingToFirestore } from '../services/fire
 import { ExamLogo } from '../components/ExamLogo';
 import { ExamSubItem } from '../data/examsData';
 import { getBookDigitalPrice, getBookGallerySlides, getBookProductType } from '../utils/bookHelpers';
+import { extractYouTubeVideoId, getYouTubeEmbedUrl } from '../utils/youtubeHelpers';
 import {
   CURRENT_AFFAIRS_TOPICS,
   getTopicDefinition,
@@ -78,7 +79,8 @@ import {
   Book, 
   CBTQuestion,
   ExamCategory,
-  UserProfile 
+  UserProfile,
+  PromoVideoBannerConfig
 } from '../types';
 
 export const AdminPanelView: React.FC = () => {
@@ -111,6 +113,8 @@ export const AdminPanelView: React.FC = () => {
     setReadingPdf,
     videoLectures,
     addVideoLecture,
+    promoVideoBanner,
+    updatePromoVideoBanner,
     testSeriesList,
     addTestSeries,
     booksCatalog,
@@ -265,6 +269,31 @@ export const AdminPanelView: React.FC = () => {
   const [vidDuration, setVidDuration] = useState('1 hr 30 min');
   const [vidExam, setVidExam] = useState('All Competitive Exams');
   const [vidYoutubeId, setVidYoutubeId] = useState('');
+
+  // Front Page Course Advertising Video Banner State
+  const [promoEnabled, setPromoEnabled] = useState<boolean>(promoVideoBanner.enabled);
+  const [promoYoutubeUrl, setPromoYoutubeUrl] = useState<string>(promoVideoBanner.youtubeUrl);
+  const [promoKicker, setPromoKicker] = useState<string>(promoVideoBanner.kicker);
+  const [promoTitle, setPromoTitle] = useState<string>(promoVideoBanner.title);
+  const [promoHindiTitle, setPromoHindiTitle] = useState<string>(promoVideoBanner.hindiTitle || '');
+  const [promoDesc, setPromoDesc] = useState<string>(promoVideoBanner.description);
+  const [promoHindiDesc, setPromoHindiDesc] = useState<string>(promoVideoBanner.hindiDescription || '');
+  const [promoHighlights, setPromoHighlights] = useState<string>((promoVideoBanner.highlights || []).join('\n'));
+  const [promoCtaLabel, setPromoCtaLabel] = useState<string>(promoVideoBanner.ctaLabel);
+  const [promoCtaTarget, setPromoCtaTarget] = useState<PromoVideoBannerConfig['ctaTarget']>(promoVideoBanner.ctaTarget);
+
+  useEffect(() => {
+    setPromoEnabled(promoVideoBanner.enabled);
+    setPromoYoutubeUrl(promoVideoBanner.youtubeUrl);
+    setPromoKicker(promoVideoBanner.kicker);
+    setPromoTitle(promoVideoBanner.title);
+    setPromoHindiTitle(promoVideoBanner.hindiTitle || '');
+    setPromoDesc(promoVideoBanner.description);
+    setPromoHindiDesc(promoVideoBanner.hindiDescription || '');
+    setPromoHighlights((promoVideoBanner.highlights || []).join('\n'));
+    setPromoCtaLabel(promoVideoBanner.ctaLabel);
+    setPromoCtaTarget(promoVideoBanner.ctaTarget);
+  }, [promoVideoBanner]);
   const [vidDesc, setVidDesc] = useState('');
   const [vidHindiDesc, setVidHindiDesc] = useState('');
 
@@ -961,6 +990,32 @@ export const AdminPanelView: React.FC = () => {
     setVidHindiSubject('');
     setVidDesc('');
     setVidHindiDesc('');
+  };
+
+  const handleSavePromoBanner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const extractedId = extractYouTubeVideoId(promoYoutubeUrl);
+    if (!extractedId) {
+      showToast('Please paste a valid YouTube video URL or ID (e.g. https://youtu.be/...)', 'error');
+      return;
+    }
+    const parsedHighlights = promoHighlights
+      .split('\n')
+      .map(s => s.trim())
+      .filter(Boolean);
+
+    await updatePromoVideoBanner({
+      enabled: promoEnabled,
+      youtubeUrl: promoYoutubeUrl.trim(),
+      kicker: promoKicker.trim() || 'Featured Course Announcement · Samwedna Institute',
+      title: promoTitle.trim() || 'Complete Course Launch & Preparation Guide',
+      hindiTitle: promoHindiTitle.trim() || undefined,
+      description: promoDesc.trim() || 'Watch our official course overview video.',
+      hindiDescription: promoHindiDesc.trim() || undefined,
+      highlights: parsedHighlights.length > 0 ? parsedHighlights : ['Complete Syllabus & Batch Strategy'],
+      ctaLabel: promoCtaLabel.trim() || 'Explore Books & Course Material',
+      ctaTarget: promoCtaTarget || 'product'
+    });
   };
 
   const handleCreateBook = async (e: React.FormEvent) => {
@@ -3211,9 +3266,152 @@ export const AdminPanelView: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 5: VIDEO LECTURES */}
+      {/* TAB 5: VIDEO LECTURES & FRONT COURSE PROMO VIDEO BANNER */}
       {activeAdminTab === 'videos' && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 space-y-6 shadow-sm">
+        <div className="space-y-6">
+          {/* Front Course Advertising Video Banner Editor */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 space-y-5 shadow-sm">
+            <div className="pb-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Front Page Course Advertising Video Banner
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Displayed prominently at the very top of the home page for every visitor
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={promoEnabled}
+                  onChange={(e) => setPromoEnabled(e.target.checked)}
+                  className="accent-indigo-600 w-4 h-4"
+                />
+                <span>Show Video Banner on Front Page</span>
+              </label>
+            </div>
+
+            <form onSubmit={handleSavePromoBanner} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div className="lg:col-span-7 space-y-4">
+                  <div className="space-y-1">
+                    <label className="block font-semibold text-slate-700">YouTube Course Advertising Video URL *</label>
+                    <input
+                      type="text"
+                      required
+                      value={promoYoutubeUrl}
+                      onChange={(e) => setPromoYoutubeUrl(e.target.value)}
+                      placeholder="https://youtu.be/WMghJdWStUk?si=..."
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">Banner Headline (English) *</label>
+                      <input
+                        type="text"
+                        required
+                        value={promoTitle}
+                        onChange={(e) => setPromoTitle(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">Hindi Headline / हिन्दी शीर्षक</label>
+                      <input
+                        type="text"
+                        value={promoHindiTitle}
+                        onChange={(e) => setPromoHindiTitle(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-amber-50/20"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">Description (English)</label>
+                      <textarea
+                        rows={2}
+                        value={promoDesc}
+                        onChange={(e) => setPromoDesc(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">Key Highlights (1 per line)</label>
+                      <textarea
+                        rows={2}
+                        value={promoHighlights}
+                        onChange={(e) => setPromoHighlights(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">Kicker Label</label>
+                      <input
+                        type="text"
+                        value={promoKicker}
+                        onChange={(e) => setPromoKicker(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">Primary Button Text</label>
+                      <input
+                        type="text"
+                        value={promoCtaLabel}
+                        onChange={(e) => setPromoCtaLabel(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block font-semibold text-slate-700">Button Destination</label>
+                      <select
+                        value={promoCtaTarget}
+                        onChange={(e) => setPromoCtaTarget(e.target.value as PromoVideoBannerConfig['ctaTarget'])}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
+                      >
+                        <option value="product">BooksBoon Store</option>
+                        <option value="test-series">CBT Test Series</option>
+                        <option value="current-affairs">Current Affairs</option>
+                        <option value="free-pdfs">Free PDFs</option>
+                        <option value="video-lectures">Video Lectures</option>
+                        <option value="exams">Exams Hub</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black cursor-pointer shadow-xs inline-flex items-center gap-2"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Save Front Course Video Banner</span>
+                  </button>
+                </div>
+
+                {/* Live Video Preview */}
+                <div className="lg:col-span-5 space-y-2">
+                  <span className="block font-semibold text-slate-700">Live Player Preview</span>
+                  <div className="aspect-video w-full rounded-2xl overflow-hidden bg-slate-950 border border-slate-200">
+                    <iframe
+                      src={getYouTubeEmbedUrl(promoYoutubeUrl, false)}
+                      title="Course Video Banner Preview"
+                      className="w-full h-full border-0"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                    />
+                  </div>
+                </div>
+              </div>
+            </form>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 space-y-6 shadow-sm">
           <div className="pb-4 border-b border-slate-100">
             <h2 className="text-base font-bold text-slate-900">Upload Video Lecture Link &amp; Details (Bilingual)</h2>
             <p className="text-xs text-slate-500">Embed YouTube or MP4 video lecture with subject notes in Hindi and English</p>
@@ -3338,6 +3536,7 @@ export const AdminPanelView: React.FC = () => {
               <span>Save Video Lecture</span>
             </button>
           </form>
+          </div>
         </div>
       )}
 

@@ -15,7 +15,8 @@ import {
   UserTestScore,
   HardCopyOrder,
   AppLanguage,
-  ReadingPdfSession
+  ReadingPdfSession,
+  PromoVideoBannerConfig
 } from '../types';
 import {
   getBookUnitPrice,
@@ -152,11 +153,13 @@ interface AppContextType {
   leadModal: { open: boolean; course: any; type: 'syllabus' | 'fees' };
   setLeadModal: (val: { open: boolean; course: any; type: 'syllabus' | 'fees' }) => void;
 
-  // Institute Video Lectures
+  // Institute Video Lectures & Front Course Promo Banner
   videoLectures: VideoLecture[];
   addVideoLecture: (lecture: VideoLecture) => void;
   activeVideo: VideoLecture | null;
   setActiveVideo: (v: VideoLecture | null) => void;
+  promoVideoBanner: PromoVideoBannerConfig;
+  updatePromoVideoBanner: (config: PromoVideoBannerConfig) => Promise<void>;
 
   // BooksBoon Catalog & Orders
   booksCatalog: Book[];
@@ -214,6 +217,23 @@ export const AUTHORIZED_ADMIN_EMAILS = [
   'spiindia181069@gmail.com',
   'archanashuklashukla58@gmail.com'
 ] as const;
+
+export const DEFAULT_PROMO_VIDEO_BANNER: PromoVideoBannerConfig = {
+  enabled: true,
+  youtubeUrl: 'https://youtu.be/WMghJdWStUk?si=CJ-VXA7_LZOJYIvi',
+  kicker: 'Edu-Teck "Phygital" Learning Initiative · Since Feb 2022',
+  title: 'Books Meet Digital Mastery: Edu-Teck Phygital Education Plan',
+  hindiTitle: 'एडू-टेक "फिजिटल" एजुकेशन प्लान — पुस्तकें और डिजिटल शिक्षा का संगम',
+  description: 'A heartfelt, award-winning home-learning initiative founded by Mr. Nilesh Khedekar that unites printed QR-code workbooks with 24/7 animated lessons, instant test feedback, and live mentor support—helping students across India build confidence and retain up to 80% through reading, watching, and writing.',
+  hindiDescription: 'श्री नीलेश खेडेकर द्वारा स्थापित और पूर्व राष्ट्रपति प्रतिभा पाटिल जी द्वारा शुभारंभ की गई यह पुरस्कार-विजेता पहल QR-कोड प्रिंटेड वर्कबुक्स को 24/7 एनिमेटेड वीडियो पाठ, डिजिटल टेस्ट और लाइव डाउट क्लासेस से जोड़कर घर बैठे आत्मविश्वासपूर्ण शिक्षा देती है।',
+  highlights: [
+    'Doorstep QR-Code Workbooks + 24/7 Animated Video Lessons & Unlimited Revision',
+    'School Curriculum (Classes 1–10 CBSE/NCERT & State Board) + Skill & Career Courses',
+    'Weekly Live Doubt Clearing, Interactive Quizzes & Multilingual Shrimad Bhagavad Gita'
+  ],
+  ctaLabel: 'Explore Books & Course Material',
+  ctaTarget: 'product'
+};
 
 export const isAuthorizedAdmin = (email?: string | null): boolean => {
   if (!email) return false;
@@ -508,7 +528,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setIsSupabaseReady(configured);
     if (!configured) return;
     try {
-      const [ca, pdfs, tests, videos, books, exams, deletedRemote, remoteOrders] = await Promise.all([
+      const [ca, pdfs, tests, videos, books, exams, deletedRemote, remoteOrders, remotePromoBanner] = await Promise.all([
         CurrentAffairsService.fetchAll(),
         FreePdfsService.fetchAll(),
         TestSeriesService.fetchAll(),
@@ -516,7 +536,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         BooksService.fetchAll(),
         ExamsService.fetchAll(),
         AppSettingsService.getSetting('deleted_items'),
-        OrdersService.getOrders()
+        OrdersService.getOrders(),
+        AppSettingsService.getSetting('promo_video_banner')
       ]);
       remoteBuffersRef.current.caSupabase = ca || [];
       remoteBuffersRef.current.pdfsSupabase = pdfs || [];
@@ -524,6 +545,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       remoteBuffersRef.current.videosSupabase = videos || [];
       remoteBuffersRef.current.booksSupabase = books || [];
       remoteBuffersRef.current.examsSupabase = exams || [];
+      if (remotePromoBanner && typeof remotePromoBanner.youtubeUrl === 'string') {
+        const mergedPromo: PromoVideoBannerConfig = {
+          ...DEFAULT_PROMO_VIDEO_BANNER,
+          ...remotePromoBanner,
+          highlights: Array.isArray(remotePromoBanner.highlights) && remotePromoBanner.highlights.length > 0
+            ? remotePromoBanner.highlights
+            : DEFAULT_PROMO_VIDEO_BANNER.highlights
+        };
+        setPromoVideoBanner(mergedPromo);
+        try { localStorage.setItem('samwedna_promo_video_banner', JSON.stringify(mergedPromo)); } catch { /* ignore */ }
+      }
       if (deletedRemote) {
         remoteBuffersRef.current.deletedIds = {
           ca: Array.from(new Set([...(remoteBuffersRef.current.deletedIds.ca || []), ...(Array.isArray(deletedRemote.ca) ? deletedRemote.ca : [])])),
@@ -662,6 +694,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     });
 
+    const unsubPromoVideo = subscribeToPublicSetting('promo_video_banner', (data) => {
+      if (data && typeof data.youtubeUrl === 'string') {
+        const syncedPromo: PromoVideoBannerConfig = {
+          ...DEFAULT_PROMO_VIDEO_BANNER,
+          ...data,
+          highlights: Array.isArray(data.highlights) && data.highlights.length > 0
+            ? data.highlights
+            : DEFAULT_PROMO_VIDEO_BANNER.highlights
+        };
+        setPromoVideoBanner(syncedPromo);
+        try { localStorage.setItem('samwedna_promo_video_banner', JSON.stringify(syncedPromo)); } catch { /* ignore */ }
+      }
+    });
+
     const unsubSupabasePublic = subscribeToPublicSetting('supabase', (data) => {
       if (data && typeof data.url === 'string' && typeof data.anonKey === 'string' && data.url.startsWith('https://')) {
         setSupabasePublicSharedFlag(true);
@@ -716,6 +762,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unsubBooks && unsubBooks();
       unsubExams && unsubExams();
       unsubDeleted && unsubDeleted();
+      unsubPromoVideo && unsubPromoVideo();
       unsubSupabasePublic && unsubSupabasePublic();
       unsubSupabaseRealtime && unsubSupabaseRealtime();
       window.removeEventListener('focus', handleVisibilityOrFocus);
@@ -789,6 +836,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch {
       return VIDEO_LECTURES;
     }
+  });
+
+  const [promoVideoBanner, setPromoVideoBanner] = useState<PromoVideoBannerConfig>(() => {
+    try {
+      const saved = localStorage.getItem('samwedna_promo_video_banner');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (
+          parsed &&
+          typeof parsed.youtubeUrl === 'string' &&
+          parsed.title !== 'Complete Course Launch & Preparation Guide'
+        ) {
+          return { ...DEFAULT_PROMO_VIDEO_BANNER, ...parsed };
+        }
+      }
+    } catch { /* ignore */ }
+    return DEFAULT_PROMO_VIDEO_BANNER;
   });
 
   const [orders, setOrders] = useState<HardCopyOrder[]>(() => {
@@ -1508,6 +1572,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const updatePromoVideoBanner = async (config: PromoVideoBannerConfig) => {
+    const cleanConfig: PromoVideoBannerConfig = {
+      ...DEFAULT_PROMO_VIDEO_BANNER,
+      ...config,
+      updatedAt: Date.now()
+    };
+    setPromoVideoBanner(cleanConfig);
+    try {
+      localStorage.setItem('samwedna_promo_video_banner', JSON.stringify(cleanConfig));
+    } catch (e) { console.error(e); }
+
+    const [fbRes, sbRes] = await Promise.all([
+      savePublicSettingToFirestore('promo_video_banner', cleanConfig),
+      AppSettingsService.saveSetting('promo_video_banner', cleanConfig)
+    ]);
+
+    if (sbRes.success || fbRes.ok) {
+      showToast('Front Course Video Banner updated live for all visitors!', 'success');
+    } else {
+      showToast('Video banner updated on this browser (connect Supabase or Firebase Admin to broadcast globally).', 'info');
+    }
+  };
+
   const addTestSeries = async (test: TestSeriesExam) => {
     const enriched: TestSeriesExam = {
       ...test,
@@ -2002,11 +2089,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         leadModal: { open: false, course: null, type: 'syllabus' },
         setLeadModal: () => {},
 
-        // Video Lectures
+        // Video Lectures & Front Promo Banner
         videoLectures,
         addVideoLecture,
         activeVideo,
         setActiveVideo,
+        promoVideoBanner,
+        updatePromoVideoBanner,
 
         // BooksBoon
         booksCatalog,

@@ -28,7 +28,11 @@ import {
   Train,
   Crosshair,
   Calendar,
-  Share2
+  Share2,
+  ExternalLink,
+  Edit3,
+  ChevronDown,
+  QrCode
 } from 'lucide-react';
 import { BOOKS_DATA } from '../data/mockData';
 import { EXAMS_CATEGORIES_DATA } from '../data/examsData';
@@ -36,6 +40,7 @@ import { BookImage } from '../components/BookImage';
 import { ExamLogo } from '../components/ExamLogo';
 import { TopicLogo } from '../components/TopicLogo';
 import { getBookDigitalPrice, hasHardCopyVersion } from '../utils/bookHelpers';
+import { getYouTubeEmbedUrl, getYouTubeWatchUrl } from '../utils/youtubeHelpers';
 
 export const HomeView: React.FC = () => {
   const { 
@@ -56,10 +61,14 @@ export const HomeView: React.FC = () => {
     booksCatalog,
     shareBookLink,
     buyDigitalBookNow,
-    openBookPdfReader
+    openBookPdfReader,
+    promoVideoBanner,
+    isAdmin,
+    showToast
   } = useApp();
 
   const [currentSlide, setCurrentSlide] = useState(0);
+  const [showCourseDetails, setShowCourseDetails] = useState(false);
 
   const heroSlides = [
     {
@@ -158,10 +167,292 @@ export const HomeView: React.FC = () => {
   };
 
   const isHindi = appLanguage === 'HI';
+  const promoEmbedUrl = getYouTubeEmbedUrl(promoVideoBanner.youtubeUrl, false);
+  const promoWatchUrl = getYouTubeWatchUrl(promoVideoBanner.youtubeUrl);
+
+  const handleSharePromoVideo = async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: promoVideoBanner.title,
+          text: promoVideoBanner.description,
+          url: promoWatchUrl
+        });
+        return;
+      } catch {
+        // Fallback to clipboard
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(promoWatchUrl);
+      showToast('Course video link copied to clipboard!', 'success');
+    } catch {
+      showToast('Course video link ready to share.', 'info');
+    }
+  };
 
   return (
-    <div className="space-y-16 pb-16">
-      
+    <div className="space-y-12 pb-16">
+
+      {/* 0. FRONT FEATURED COURSE ADVERTISING VIDEO BANNER */}
+      {promoVideoBanner.enabled && (
+        <section className="bg-slate-950 text-white border-b border-slate-800/80 pt-6 pb-8 sm:py-10">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-4 sm:p-6 lg:p-8 shadow-2xl">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
+
+                {/* Left: 16:9 Embedded YouTube Course Advertising Video */}
+                <div className="lg:col-span-7 flex flex-col justify-center">
+                  <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-slate-700/80 shadow-xl">
+                    <iframe
+                      src={promoEmbedUrl}
+                      title={promoVideoBanner.title}
+                      className="w-full h-full border-0"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                      referrerPolicy="strict-origin-when-cross-origin"
+                      allowFullScreen
+                    />
+                  </div>
+                </div>
+
+                {/* Right: Course Announcement Copy & Primary Conversion CTA */}
+                <div className="lg:col-span-5 flex flex-col justify-between space-y-5 py-1">
+                  <div className="space-y-3.5">
+                    <div className="flex items-center justify-between gap-2 text-xs text-amber-300 font-semibold">
+                      <span className="truncate">{promoVideoBanner.kicker}</span>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => setCurrentView('admin')}
+                          className="inline-flex items-center gap-1 text-slate-300 hover:text-white underline underline-offset-4 shrink-0 cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Edit Video</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <h2 className="text-2xl sm:text-3xl font-black font-display tracking-tight text-white leading-snug text-balance">
+                      {isHindi && promoVideoBanner.hindiTitle
+                        ? promoVideoBanner.hindiTitle
+                        : promoVideoBanner.title}
+                    </h2>
+
+                    <p className="text-sm text-slate-300 leading-relaxed">
+                      {isHindi && promoVideoBanner.hindiDescription
+                        ? promoVideoBanner.hindiDescription
+                        : promoVideoBanner.description}
+                    </p>
+
+                    {promoVideoBanner.highlights && promoVideoBanner.highlights.length > 0 && (
+                      <ul className="space-y-2 pt-2 border-t border-slate-800">
+                        {promoVideoBanner.highlights.slice(0, 3).map((point, idx) => (
+                          <li key={idx} className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-200">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                            <span>{point}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <p className="text-[11px] text-slate-400 leading-relaxed pt-1">
+                      Inaugurated by former President Pratibha Patil · Recognized by the Governor of Maharashtra, Times of India &amp; Indian Achievers Award
+                    </p>
+                  </div>
+
+                  <div className="space-y-3 pt-2">
+                    <div className="flex flex-col sm:flex-row gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (promoVideoBanner.ctaTarget === 'product') {
+                            setFilterCategory('All');
+                          }
+                          setCurrentView(promoVideoBanner.ctaTarget || 'product');
+                        }}
+                        className="flex-1 py-3.5 px-5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-amber-500/15"
+                      >
+                        <span>{promoVideoBanner.ctaLabel}</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowCourseDetails(prev => !prev)}
+                        className="py-3.5 px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      >
+                        <span>{showCourseDetails ? 'Hide Course Info' : 'Course Packages'}</span>
+                        <ChevronDown className={`w-4 h-4 transition-transform ${showCourseDetails ? 'rotate-180' : ''}`} />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 text-xs text-slate-400 pt-1">
+                      <a
+                        href={promoWatchUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 hover:text-white transition-colors"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 text-rose-400" />
+                        <span>Watch on YouTube</span>
+                      </a>
+
+                      <button
+                        type="button"
+                        onClick={handleSharePromoVideo}
+                        className="inline-flex items-center gap-1.5 hover:text-white transition-colors cursor-pointer"
+                      >
+                        <Share2 className="w-3.5 h-3.5 text-sky-400" />
+                        <span>Share Course Video</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+              </div>
+
+              {/* Expandable Phygital Course Overview & Package Details */}
+              {showCourseDetails && (
+                <div className="mt-6 pt-6 border-t border-slate-800 space-y-6 text-slate-200 animate-fadeIn">
+                  {/* How the Phygital System Helps Students */}
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-1.5">
+                      <p className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                        <QrCode className="w-4 h-4 shrink-0" />
+                        <span>QR-Code Workbooks</span>
+                      </p>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        Printed workbooks delivered by courier with QR codes at every chapter and question—scan to watch animated teacher explanations.
+                      </p>
+                    </div>
+                    <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-1.5">
+                      <p className="text-xs font-bold text-sky-300 flex items-center gap-1.5">
+                        <Video className="w-4 h-4 shrink-0" />
+                        <span>24/7 Confidence Building</span>
+                      </p>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        Replay any topic anytime without classroom hesitation. Combining reading, watching, and writing supports up to 80% retention.
+                      </p>
+                    </div>
+                    <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-1.5">
+                      <p className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        <span>Digital Mentor Tests</span>
+                      </p>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        Chapter-end QR tests highlight mistakes immediately and link directly to a video solution so every concept is mastered.
+                      </p>
+                    </div>
+                    <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 space-y-1.5">
+                      <p className="text-xs font-bold text-violet-300 flex items-center gap-1.5">
+                        <Award className="w-4 h-4 shrink-0" />
+                        <span>Live Doubts &amp; Quizzes</span>
+                      </p>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        Weekly live doubt-clearing sessions and engaging KBC-style live quizzes (with ₹30–₹150 prizes) motivate joyful self-study.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Course Packages Summary */}
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                    <div className="bg-slate-950/60 border border-slate-800 rounded-2xl p-5 space-y-3">
+                      <h3 className="text-sm font-extrabold text-white font-display">
+                        1. School Curriculum (Classes 1–10)
+                      </h3>
+                      <ul className="space-y-2 text-xs text-slate-300">
+                        <li className="flex justify-between gap-3 pb-1.5 border-b border-slate-800/80">
+                          <span>Classes 1–5 Foundation &amp; Skills (Grammar, GK, Computer, Art)</span>
+                          <span className="font-bold text-amber-300 tabular-nums shrink-0">₹7,999/yr</span>
+                        </li>
+                        <li className="flex justify-between gap-3 pb-1.5 border-b border-slate-800/80">
+                          <span>Classes 6–8 NCERT/CBSE (Math, Science + Vedic Math)</span>
+                          <span className="font-bold text-amber-300 tabular-nums shrink-0">₹7,999/yr</span>
+                        </li>
+                        <li className="flex justify-between gap-3 pb-1.5 border-b border-slate-800/80">
+                          <span>Classes 9–10 NCERT/CBSE English + Python/JS/Node.js</span>
+                          <span className="font-bold text-amber-300 tabular-nums shrink-0">₹14,999/yr</span>
+                        </li>
+                        <li className="flex justify-between gap-3 pb-1.5 border-b border-slate-800/80">
+                          <span>Classes 8–10 Hindi &amp; Marathi Medium (Math &amp; Science)</span>
+                          <span className="font-bold text-amber-300 tabular-nums shrink-0">₹7,999/yr</span>
+                        </li>
+                        <li className="flex justify-between gap-3">
+                          <span>Maharashtra Board Classes 5–10 (English &amp; Semi-English)</span>
+                          <span className="font-bold text-amber-300 tabular-nums shrink-0">₹7,999–₹15,000</span>
+                        </li>
+                      </ul>
+                    </div>
+
+                    <div className="bg-slate-950/60 border border-slate-800 rounded-2xl p-5 space-y-3">
+                      <h3 className="text-sm font-extrabold text-white font-display">
+                        2. Skill &amp; Career Courses
+                      </h3>
+                      <ul className="space-y-2.5 text-xs text-slate-300">
+                        <li className="pb-2 border-b border-slate-800/80">
+                          <div className="flex justify-between gap-2 font-semibold text-white">
+                            <span>Spoken English Course (18 Months, Family Use)</span>
+                            <span className="text-amber-300 tabular-nums shrink-0">₹7,999</span>
+                          </div>
+                          <p className="text-[11px] text-slate-400 mt-0.5">
+                            QR-based workbook for the whole family, bundled with computer language access.
+                          </p>
+                        </li>
+                        <li className="pb-2 border-b border-slate-800/80">
+                          <div className="flex justify-between gap-2 font-semibold text-white">
+                            <span>Basic Computer (Word, Excel, PowerPoint)</span>
+                            <span className="text-amber-300 tabular-nums shrink-0">₹7,999</span>
+                          </div>
+                          <p className="text-[11px] text-slate-400 mt-0.5">
+                            QR code for every command plus Python and JavaScript modules.
+                          </p>
+                        </li>
+                        <li>
+                          <div className="flex justify-between gap-2 font-semibold text-white">
+                            <span>Advanced Excel (18 Months)</span>
+                            <span className="text-amber-300 tabular-nums shrink-0">₹7,999</span>
+                          </div>
+                          <p className="text-[11px] text-slate-400 mt-0.5">
+                            Includes digital access to Accounting, Tally Prime &amp; Vedic Mathematics.
+                          </p>
+                        </li>
+                      </ul>
+                    </div>
+
+                    <div className="bg-slate-950/60 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between space-y-4">
+                      <div className="space-y-2.5">
+                        <h3 className="text-sm font-extrabold text-white font-display">
+                          3. Values &amp; Sanskar · Shrimad Bhagavad Gita
+                        </h3>
+                        <p className="text-xs text-slate-300 leading-relaxed">
+                          QR-based physical edition covering all <strong className="text-white">18 chapters and 700 shlokas</strong> in Sanskrit, Hindi, and English with animated life-application lessons and master classes.
+                        </p>
+                      </div>
+
+                      <div className="pt-3 border-t border-slate-800 flex items-center justify-between text-xs">
+                        <div>
+                          <span className="text-base font-black text-amber-300 tabular-nums">₹1,999</span>
+                          <span className="text-slate-400 block text-[11px]">5-Year QR Cloud Validity</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFilterCategory('All');
+                            setCurrentView('product');
+                          }}
+                          className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs transition-colors cursor-pointer"
+                        >
+                          Shop Catalog
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* 1. Hero Slideshow & Showcase Section (Executive Academic Design) */}
       <section className="relative overflow-hidden bg-gradient-to-br from-[#070b16] via-[#0d162b] to-[#090e1c] text-white py-12 sm:py-16 lg:py-20 border-b border-indigo-950/60">
         

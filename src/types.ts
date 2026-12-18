@@ -297,6 +297,20 @@ export interface VideoLecture {
   createdAt?: number | string;
 }
 
+export interface PromoVideoBannerConfig {
+  enabled: boolean;
+  youtubeUrl: string;
+  kicker: string;
+  title: string;
+  hindiTitle?: string;
+  description: string;
+  hindiDescription?: string;
+  highlights: string[];
+  ctaLabel: string;
+  ctaTarget: 'product' | 'test-series' | 'current-affairs' | 'free-pdfs' | 'video-lectures' | 'exams';
+  updatedAt?: number | string;
+}
+
 export interface HardCopyOrder {
   orderId: string;
   trackingId: string;
