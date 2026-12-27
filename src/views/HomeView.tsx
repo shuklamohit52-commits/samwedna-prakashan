@@ -3,7 +3,9 @@ import { useApp } from '../context/AppContext';
 import { 
   Search, 
   ArrowRight, 
+  ChevronLeft,
   ChevronRight, 
+  Pause,
   BookOpen, 
   Star, 
   Download, 
@@ -32,7 +34,8 @@ import {
   ExternalLink,
   Edit3,
   ChevronDown,
-  QrCode
+  QrCode,
+  Image as ImageIcon
 } from 'lucide-react';
 import { BOOKS_DATA } from '../data/mockData';
 import { EXAMS_CATEGORIES_DATA } from '../data/examsData';
@@ -63,11 +66,15 @@ export const HomeView: React.FC = () => {
     buyDigitalBookNow,
     openBookPdfReader,
     promoVideoBanner,
+    homeImageBanners,
     isAdmin,
     showToast
   } = useApp();
 
   const [currentSlide, setCurrentSlide] = useState(0);
+  const [activeTopBannerIdx, setActiveTopBannerIdx] = useState(0);
+  const [isTopBannerPaused, setIsTopBannerPaused] = useState(false);
+  const [brokenBannerIds, setBrokenBannerIds] = useState<Record<string, boolean>>({});
   const [showCourseDetails, setShowCourseDetails] = useState(false);
 
   const heroSlides = [
@@ -137,6 +144,24 @@ export const HomeView: React.FC = () => {
     return () => clearInterval(timer);
   }, [heroSlides.length]);
 
+  // Keep active top banner index valid if admin deletes banners
+  useEffect(() => {
+    if (homeImageBanners.length === 0) {
+      setActiveTopBannerIdx(0);
+    } else if (activeTopBannerIdx >= homeImageBanners.length) {
+      setActiveTopBannerIdx(0);
+    }
+  }, [homeImageBanners.length, activeTopBannerIdx]);
+
+  // Auto-switch top image banners every 4.5s
+  useEffect(() => {
+    if (homeImageBanners.length <= 1 || isTopBannerPaused) return;
+    const timer = setInterval(() => {
+      setActiveTopBannerIdx(prev => (prev + 1) % homeImageBanners.length);
+    }, 4500);
+    return () => clearInterval(timer);
+  }, [homeImageBanners.length, isTopBannerPaused]);
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchQuery.trim()) {
@@ -194,43 +219,207 @@ export const HomeView: React.FC = () => {
   return (
     <div className="space-y-12 pb-16">
 
-      {/* 0. FRONT FEATURED COURSE ADVERTISING VIDEO BANNER */}
-      {promoVideoBanner.enabled && (
-        <section className="bg-slate-950 text-white border-b border-slate-800/80 pt-6 pb-8 sm:py-10">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-4 sm:p-6 lg:p-8 shadow-2xl">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
+      {/* 0. TOP SWITCHING IMAGE BANNERS + FRONT COURSE VIDEO BANNER (seamless dark stage) */}
+      {(homeImageBanners.length > 0 || promoVideoBanner.enabled) && (
+        <div className="bg-slate-950 text-white border-b border-slate-800/80">
+          {homeImageBanners.length > 0 && (
+            <section
+              aria-label="Featured Banners"
+              className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-2"
+              onMouseEnter={() => setIsTopBannerPaused(true)}
+              onMouseLeave={() => setIsTopBannerPaused(false)}
+            >
+              <div className="relative w-full aspect-[16/9] sm:aspect-[21/9] lg:aspect-[16/5.8] rounded-2xl sm:rounded-3xl overflow-hidden bg-slate-900 border border-slate-800 shadow-2xl group">
+                {homeImageBanners.map((banner, idx) => {
+                  const isActive = idx === activeTopBannerIdx;
+                  const isBroken = Boolean(brokenBannerIds[banner.id]);
+                  const hasValidLink = Boolean(
+                    banner.linkUrl &&
+                    (banner.linkUrl.startsWith('http://') || banner.linkUrl.startsWith('https://'))
+                  );
 
-                {/* Left: 16:9 Embedded YouTube Course Advertising Video */}
-                <div className="lg:col-span-7 flex flex-col justify-center">
-                  <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-slate-700/80 shadow-xl">
-                    <iframe
-                      src={promoEmbedUrl}
-                      title={promoVideoBanner.title}
-                      className="w-full h-full border-0"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                      referrerPolicy="strict-origin-when-cross-origin"
-                      allowFullScreen
-                    />
-                  </div>
-                </div>
+                  const slideInner = (
+                    <>
+                      {!isBroken ? (
+                        <>
+                          {/* Ambient blurred backdrop prevents cropping or awkward side bars */}
+                          <img
+                            src={banner.imageUrl}
+                            alt=""
+                            aria-hidden="true"
+                            referrerPolicy="no-referrer"
+                            className="absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-35 pointer-events-none select-none"
+                          />
+                          <div className="absolute inset-0 bg-slate-950/35 pointer-events-none" />
+                          <img
+                            src={banner.imageUrl}
+                            alt={banner.title || `Featured Banner ${idx + 1}`}
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setBrokenBannerIds(prev => ({ ...prev, [banner.id]: true }))
+                            }
+                            className="relative z-10 w-full h-full object-contain select-none"
+                          />
+                        </>
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center bg-slate-900 text-slate-400 p-6 text-center gap-2">
+                          <ImageIcon className="w-8 h-8 text-slate-500" />
+                          <p className="text-xs font-semibold text-slate-300">
+                            {banner.title || `Banner ${idx + 1} preview unavailable`}
+                          </p>
+                        </div>
+                      )}
+                    </>
+                  );
 
-                {/* Right: Course Announcement Copy & Primary Conversion CTA */}
-                <div className="lg:col-span-5 flex flex-col justify-between space-y-5 py-1">
-                  <div className="space-y-3.5">
-                    <div className="flex items-center justify-between gap-2 text-xs text-amber-300 font-semibold">
-                      <span className="truncate">{promoVideoBanner.kicker}</span>
-                      {isAdmin && (
-                        <button
-                          type="button"
-                          onClick={() => setCurrentView('admin')}
-                          className="inline-flex items-center gap-1 text-slate-300 hover:text-white underline underline-offset-4 shrink-0 cursor-pointer"
+                  return (
+                    <div
+                      key={banner.id}
+                      aria-hidden={!isActive}
+                      className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
+                        isActive ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
+                      }`}
+                    >
+                      {hasValidLink ? (
+                        <a
+                          href={banner.linkUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block w-full h-full relative"
                         >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>Edit Video</span>
-                        </button>
+                          {slideInner}
+                        </a>
+                      ) : (
+                        <div className="w-full h-full relative">{slideInner}</div>
                       )}
                     </div>
+                  );
+                })}
+
+                {/* Admin Manage Shortcut */}
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      try {
+                        sessionStorage.setItem('samwedna_admin_target_tab', 'banners');
+                      } catch { /* ignore */ }
+                      setCurrentView('admin');
+                    }}
+                    className="absolute top-3 right-3 z-30 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-950/80 hover:bg-slate-900 text-white border border-white/20 text-[11px] font-bold backdrop-blur-sm transition-colors cursor-pointer"
+                  >
+                    <Edit3 className="w-3 h-3 text-amber-300" />
+                    <span>Manage Banners</span>
+                  </button>
+                )}
+
+                {/* Prev / Next Navigation Controls */}
+                {homeImageBanners.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="Previous banner"
+                      onClick={() =>
+                        setActiveTopBannerIdx(
+                          prev => (prev - 1 + homeImageBanners.length) % homeImageBanners.length
+                        )
+                      }
+                      className="absolute left-2.5 sm:left-4 top-1/2 -translate-y-1/2 z-30 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-950/70 hover:bg-slate-900 text-white border border-white/20 flex items-center justify-center backdrop-blur-sm transition-all cursor-pointer"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Next banner"
+                      onClick={() =>
+                        setActiveTopBannerIdx(prev => (prev + 1) % homeImageBanners.length)
+                      }
+                      className="absolute right-2.5 sm:right-4 top-1/2 -translate-y-1/2 z-30 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-950/70 hover:bg-slate-900 text-white border border-white/20 flex items-center justify-center backdrop-blur-sm transition-all cursor-pointer"
+                    >
+                      <ChevronRight className="w-5 h-5" />
+                    </button>
+
+                    {/* Bottom Indicator Bar */}
+                    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-950/75 border border-white/15 backdrop-blur-sm">
+                      <div className="flex items-center gap-1.5">
+                        {homeImageBanners.map((b, i) => (
+                          <button
+                            key={b.id}
+                            type="button"
+                            aria-label={`Show banner ${i + 1}`}
+                            onClick={() => setActiveTopBannerIdx(i)}
+                            className={`h-2 rounded-full transition-all cursor-pointer ${
+                              i === activeTopBannerIdx
+                                ? 'w-6 bg-amber-400'
+                                : 'w-2 bg-white/40 hover:bg-white/75'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <span className="text-[10px] font-bold text-slate-300 tabular-nums pl-1 border-l border-white/15">
+                        {activeTopBannerIdx + 1}/{homeImageBanners.length}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={isTopBannerPaused ? 'Resume auto-switch' : 'Pause auto-switch'}
+                        onClick={() => setIsTopBannerPaused(prev => !prev)}
+                        className="text-slate-300 hover:text-white transition-colors cursor-pointer pl-0.5"
+                      >
+                        {isTopBannerPaused ? (
+                          <Play className="w-3 h-3" />
+                        ) : (
+                          <Pause className="w-3 h-3" />
+                        )}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* 0B. FRONT FEATURED COURSE ADVERTISING VIDEO BANNER */}
+          {promoVideoBanner.enabled && (
+            <section className="pt-5 pb-8 sm:py-9">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-4 sm:p-6 lg:p-8 shadow-2xl">
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
+
+                    {/* Left: 16:9 Embedded YouTube Course Advertising Video */}
+                    <div className="lg:col-span-7 flex flex-col justify-center">
+                      <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-slate-700/80 shadow-xl">
+                        <iframe
+                          src={promoEmbedUrl}
+                          title={promoVideoBanner.title}
+                          className="w-full h-full border-0"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                          referrerPolicy="strict-origin-when-cross-origin"
+                          allowFullScreen
+                        />
+                      </div>
+                    </div>
+
+                    {/* Right: Course Announcement Copy & Primary Conversion CTA */}
+                    <div className="lg:col-span-5 flex flex-col justify-between space-y-5 py-1">
+                      <div className="space-y-3.5">
+                        <div className="flex items-center justify-between gap-2 text-xs text-amber-300 font-semibold">
+                          <span className="truncate">{promoVideoBanner.kicker}</span>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                try {
+                                  sessionStorage.setItem('samwedna_admin_target_tab', 'videos');
+                                } catch { /* ignore */ }
+                                setCurrentView('admin');
+                              }}
+                              className="inline-flex items-center gap-1 text-slate-300 hover:text-white underline underline-offset-4 shrink-0 cursor-pointer"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Edit Video</span>
+                            </button>
+                          )}
+                        </div>
 
                     <h2 className="text-2xl sm:text-3xl font-black font-display tracking-tight text-white leading-snug text-balance">
                       {isHindi && promoVideoBanner.hindiTitle
@@ -451,6 +640,8 @@ export const HomeView: React.FC = () => {
             </div>
           </div>
         </section>
+      )}
+        </div>
       )}
 
       {/* 1. Hero Slideshow & Showcase Section (Executive Academic Design) */}

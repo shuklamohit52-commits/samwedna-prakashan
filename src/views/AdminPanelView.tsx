@@ -115,6 +115,10 @@ export const AdminPanelView: React.FC = () => {
     addVideoLecture,
     promoVideoBanner,
     updatePromoVideoBanner,
+    homeImageBanners,
+    addHomeImageBanner,
+    deleteHomeImageBanner,
+    resetHomeImageBannersToDefaults,
     testSeriesList,
     addTestSeries,
     booksCatalog,
@@ -133,7 +137,27 @@ export const AdminPanelView: React.FC = () => {
   const [isSyncingFirestore, setIsSyncingFirestore] = useState(false);
 
   const [adminPasscode, setAdminPasscode] = useState('');
-  const [activeAdminTab, setActiveAdminTab] = useState<'analytics' | 'students' | 'current-affairs' | 'quiz' | 'pdfs' | 'videos' | 'books' | 'exams' | 'supabase'>('analytics');
+  const [activeAdminTab, setActiveAdminTab] = useState<'analytics' | 'banners' | 'students' | 'current-affairs' | 'quiz' | 'pdfs' | 'videos' | 'books' | 'exams' | 'supabase'>(() => {
+    try {
+      const target = sessionStorage.getItem('samwedna_admin_target_tab');
+      if (target) {
+        sessionStorage.removeItem('samwedna_admin_target_tab');
+        const allowed = ['analytics', 'banners', 'students', 'current-affairs', 'quiz', 'pdfs', 'videos', 'books', 'exams', 'supabase'];
+        if (allowed.includes(target)) {
+          return target as any;
+        }
+      }
+    } catch { /* ignore */ }
+    return 'analytics';
+  });
+
+  // Top Image Banners Manager State
+  const [bannerUrlInput, setBannerUrlInput] = useState('');
+  const [bannerTitleInput, setBannerTitleInput] = useState('');
+  const [bannerLinkInput, setBannerLinkInput] = useState('');
+  const [bannerUploadFileName, setBannerUploadFileName] = useState('');
+  const [isUploadingBannerImage, setIsUploadingBannerImage] = useState(false);
+  const [isSavingBanner, setIsSavingBanner] = useState(false);
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
@@ -1589,6 +1613,7 @@ export const AdminPanelView: React.FC = () => {
       <div className="flex items-center gap-2 border-b border-slate-200 overflow-x-auto pb-1">
         {[
           { id: 'analytics', label: 'Overview & Orders' },
+          { id: 'banners', label: `Image Banners (${homeImageBanners.length})` },
           { id: 'students', label: `Students Directory (${studentsList.length})` },
           { id: 'current-affairs', label: 'Daily Current Affairs' },
           { id: 'quiz', label: 'CBT Test Series' },
@@ -3536,6 +3561,325 @@ export const AdminPanelView: React.FC = () => {
               <span>Save Video Lecture</span>
             </button>
           </form>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: TOP IMAGE BANNERS MANAGER */}
+      {activeAdminTab === 'banners' && (
+        <div className="space-y-6">
+          {/* Add New Banner Form */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 space-y-6 shadow-sm">
+            <div className="pb-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <ImageIcon className="w-5 h-5 text-indigo-600" />
+                  <span>Top Switching Image Banners</span>
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Add or delete promotional banners that auto-rotate at the very top of the home page for all visitors.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  await resetHomeImageBannersToDefaults();
+                }}
+                className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Restore Default 4 Banners</span>
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!bannerUrlInput.trim()) {
+                  showToast('Please paste a banner image URL or upload an image from your device.', 'error');
+                  return;
+                }
+                setIsSavingBanner(true);
+                try {
+                  await addHomeImageBanner({
+                    imageUrl: bannerUrlInput.trim(),
+                    title: bannerTitleInput.trim() || undefined,
+                    linkUrl: bannerLinkInput.trim() || undefined
+                  });
+                  setBannerUrlInput('');
+                  setBannerTitleInput('');
+                  setBannerLinkInput('');
+                  setBannerUploadFileName('');
+                } finally {
+                  setIsSavingBanner(false);
+                }
+              }}
+              className="grid grid-cols-1 lg:grid-cols-12 gap-6"
+            >
+              <div className="lg:col-span-7 space-y-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-700 block">
+                    Banner Image URL *
+                  </label>
+                  <input
+                    type="text"
+                    value={bannerUrlInput}
+                    onChange={(e) => {
+                      setBannerUrlInput(e.target.value);
+                      if (!e.target.value.startsWith('data:')) setBannerUploadFileName('');
+                    }}
+                    placeholder="https://cdn.jsdelivr.net/gh/.../banner.png"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+                  />
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs cursor-pointer border border-indigo-200 transition-colors">
+                      {isUploadingBannerImage ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="w-3.5 h-3.5" />
+                      )}
+                      <span>{isUploadingBannerImage ? 'Processing...' : 'Or Upload Image from Device'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setIsUploadingBannerImage(true);
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            const rawDataUrl = typeof reader.result === 'string' ? reader.result : '';
+                            if (!rawDataUrl) {
+                              setIsUploadingBannerImage(false);
+                              return;
+                            }
+                            const img = new Image();
+                            img.onload = () => {
+                              try {
+                                const maxW = 1280;
+                                const scale = img.width > maxW ? maxW / img.width : 1;
+                                const canvas = document.createElement('canvas');
+                                canvas.width = Math.max(1, Math.round(img.width * scale));
+                                canvas.height = Math.max(1, Math.round(img.height * scale));
+                                const ctx = canvas.getContext('2d');
+                                if (ctx) {
+                                  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                                  const compressed = canvas.toDataURL('image/jpeg', 0.78);
+                                  setBannerUrlInput(compressed);
+                                } else {
+                                  setBannerUrlInput(rawDataUrl);
+                                }
+                                setBannerUploadFileName(file.name);
+                              } catch {
+                                setBannerUrlInput(rawDataUrl);
+                                setBannerUploadFileName(file.name);
+                              } finally {
+                                setIsUploadingBannerImage(false);
+                              }
+                            };
+                            img.onerror = () => {
+                              setBannerUrlInput(rawDataUrl);
+                              setBannerUploadFileName(file.name);
+                              setIsUploadingBannerImage(false);
+                            };
+                            img.src = rawDataUrl;
+                          };
+                          reader.onerror = () => {
+                            setIsUploadingBannerImage(false);
+                            showToast('Could not read the selected image file.', 'error');
+                          };
+                          reader.readAsDataURL(file);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    {bannerUploadFileName && (
+                      <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg truncate max-w-[220px]">
+                        {bannerUploadFileName}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    For fastest loading across all devices, use a direct HTTPS image link (jsDelivr, Imgur, etc.). Uploaded images are automatically compressed.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-700 block">
+                      Banner Title / Alt Label (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={bannerTitleInput}
+                      onChange={(e) => setBannerTitleInput(e.target.value)}
+                      placeholder="e.g., SSC CGL 2026 New Batch"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-700 block">
+                      Click Link URL (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={bannerLinkInput}
+                      onChange={(e) => setBannerLinkInput(e.target.value)}
+                      placeholder="https://... (opens when clicked)"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSavingBanner || isUploadingBannerImage || !bannerUrlInput.trim()}
+                  className="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-xs cursor-pointer shadow-xs inline-flex items-center gap-2"
+                >
+                  {isSavingBanner ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <PlusCircle className="w-4 h-4" />
+                  )}
+                  <span>{isSavingBanner ? 'Publishing Banner...' : 'Add Banner to Top Carousel'}</span>
+                </button>
+              </div>
+
+              {/* Live Preview Box */}
+              <div className="lg:col-span-5 flex flex-col justify-between gap-2">
+                <span className="text-xs font-bold text-slate-700">Live Preview</span>
+                <div className="relative w-full aspect-[16/9] rounded-2xl overflow-hidden bg-slate-900 border border-slate-200 flex items-center justify-center">
+                  {bannerUrlInput.trim() ? (
+                    <>
+                      <img
+                        src={bannerUrlInput.trim()}
+                        alt=""
+                        aria-hidden="true"
+                        referrerPolicy="no-referrer"
+                        className="absolute inset-0 w-full h-full object-cover blur-xl scale-110 opacity-35 pointer-events-none"
+                      />
+                      <img
+                        src={bannerUrlInput.trim()}
+                        alt={bannerTitleInput || 'Banner preview'}
+                        referrerPolicy="no-referrer"
+                        className="relative z-10 w-full h-full object-contain"
+                      />
+                    </>
+                  ) : (
+                    <div className="text-center p-6 text-slate-400 space-y-2">
+                      <ImageIcon className="w-8 h-8 mx-auto opacity-60" />
+                      <p className="text-xs font-medium">Paste a URL or upload an image to preview it here.</p>
+                    </div>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Banners auto-switch every 4.5 seconds on the Home page with full artwork preserved (no text cropping).
+                </p>
+              </div>
+            </form>
+          </div>
+
+          {/* Current Active Banners List */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 space-y-5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Active Top Banners ({homeImageBanners.length})
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Deleting or adding a banner updates immediately for all website visitors.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCurrentView('home')}
+                className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>View on Home Page</span>
+              </button>
+            </div>
+
+            {homeImageBanners.length === 0 ? (
+              <div className="rounded-2xl border-2 border-dashed border-slate-200 p-10 text-center space-y-3">
+                <ImageIcon className="w-10 h-10 text-slate-300 mx-auto" />
+                <p className="text-sm font-bold text-slate-700">No top image banners active</p>
+                <p className="text-xs text-slate-500">
+                  Add a new banner above or restore the default 4 banners.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => resetHomeImageBannersToDefaults()}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs cursor-pointer"
+                >
+                  Restore Default 4 Banners
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {homeImageBanners.map((banner, idx) => (
+                  <div
+                    key={banner.id}
+                    className="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50 flex flex-col"
+                  >
+                    <div className="relative w-full aspect-[16/9] bg-slate-900 overflow-hidden">
+                      <img
+                        src={banner.imageUrl}
+                        alt=""
+                        aria-hidden="true"
+                        referrerPolicy="no-referrer"
+                        className="absolute inset-0 w-full h-full object-cover blur-xl scale-110 opacity-35 pointer-events-none"
+                      />
+                      <img
+                        src={banner.imageUrl}
+                        alt={banner.title || `Banner ${idx + 1}`}
+                        referrerPolicy="no-referrer"
+                        className="relative z-10 w-full h-full object-contain"
+                      />
+                      <span className="absolute top-2.5 left-2.5 z-20 px-2.5 py-1 rounded-full bg-slate-950/80 text-white text-[11px] font-bold">
+                        Banner #{idx + 1}
+                      </span>
+                    </div>
+
+                    <div className="p-3.5 flex items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <p className="text-xs font-bold text-slate-900 truncate">
+                          {banner.title || `Featured Banner ${idx + 1}`}
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {banner.imageUrl.startsWith('data:')
+                            ? 'Uploaded from device'
+                            : banner.imageUrl}
+                        </p>
+                        {banner.linkUrl && (
+                          <a
+                            href={banner.linkUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 truncate max-w-full"
+                          >
+                            <ExternalLink className="w-3 h-3 shrink-0" />
+                            <span className="truncate">{banner.linkUrl}</span>
+                          </a>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await deleteHomeImageBanner(banner.id);
+                        }}
+                        className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 font-bold text-xs inline-flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

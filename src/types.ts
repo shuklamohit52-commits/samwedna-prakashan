@@ -311,6 +311,14 @@ export interface PromoVideoBannerConfig {
   updatedAt?: number | string;
 }
 
+export interface HomeImageBanner {
+  id: string;
+  imageUrl: string;
+  title?: string;
+  linkUrl?: string;
+  createdAt?: number;
+}
+
 export interface HardCopyOrder {
   orderId: string;
   trackingId: string;

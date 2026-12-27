@@ -16,7 +16,8 @@ import {
   HardCopyOrder,
   AppLanguage,
   ReadingPdfSession,
-  PromoVideoBannerConfig
+  PromoVideoBannerConfig,
+  HomeImageBanner
 } from '../types';
 import {
   getBookUnitPrice,
@@ -160,6 +161,10 @@ interface AppContextType {
   setActiveVideo: (v: VideoLecture | null) => void;
   promoVideoBanner: PromoVideoBannerConfig;
   updatePromoVideoBanner: (config: PromoVideoBannerConfig) => Promise<void>;
+  homeImageBanners: HomeImageBanner[];
+  addHomeImageBanner: (banner: Omit<HomeImageBanner, 'id' | 'createdAt'>) => Promise<void>;
+  deleteHomeImageBanner: (id: string) => Promise<void>;
+  resetHomeImageBannersToDefaults: () => Promise<void>;
 
   // BooksBoon Catalog & Orders
   booksCatalog: Book[];
@@ -234,6 +239,33 @@ export const DEFAULT_PROMO_VIDEO_BANNER: PromoVideoBannerConfig = {
   ctaLabel: 'Explore Books & Course Material',
   ctaTarget: 'product'
 };
+
+export const DEFAULT_HOME_IMAGE_BANNERS: HomeImageBanner[] = [
+  {
+    id: 'default-banner-main',
+    imageUrl: 'https://cdn.jsdelivr.net/gh/luckymohittiwari52-oss/quiz-assets@main/images/Main.png',
+    title: 'Featured Highlight Banner',
+    createdAt: 1730000000001
+  },
+  {
+    id: 'default-banner-1',
+    imageUrl: 'https://cdn.jsdelivr.net/gh/luckymohittiwari52-oss/quiz-assets@main/images/file_00000000342891f8ae86f03b1450ec65.png',
+    title: 'Promotional Banner 2',
+    createdAt: 1730000000002
+  },
+  {
+    id: 'default-banner-2',
+    imageUrl: 'https://cdn.jsdelivr.net/gh/luckymohittiwari52-oss/quiz-assets@main/images/file_000000001484920b974ea685e99a6e3d.png',
+    title: 'Promotional Banner 3',
+    createdAt: 1730000000003
+  },
+  {
+    id: 'default-banner-3',
+    imageUrl: 'https://cdn.jsdelivr.net/gh/luckymohittiwari52-oss/quiz-assets@main/images/IMG-20261104-WA0000.jpg',
+    title: 'Promotional Banner 4',
+    createdAt: 1730000000004
+  }
+];
 
 export const isAuthorizedAdmin = (email?: string | null): boolean => {
   if (!email) return false;
@@ -528,7 +560,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setIsSupabaseReady(configured);
     if (!configured) return;
     try {
-      const [ca, pdfs, tests, videos, books, exams, deletedRemote, remoteOrders, remotePromoBanner] = await Promise.all([
+      const [ca, pdfs, tests, videos, books, exams, deletedRemote, remoteOrders, remotePromoBanner, remoteImageBanners] = await Promise.all([
         CurrentAffairsService.fetchAll(),
         FreePdfsService.fetchAll(),
         TestSeriesService.fetchAll(),
@@ -537,7 +569,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ExamsService.fetchAll(),
         AppSettingsService.getSetting('deleted_items'),
         OrdersService.getOrders(),
-        AppSettingsService.getSetting('promo_video_banner')
+        AppSettingsService.getSetting('promo_video_banner'),
+        AppSettingsService.getSetting('top_image_banners')
       ]);
       remoteBuffersRef.current.caSupabase = ca || [];
       remoteBuffersRef.current.pdfsSupabase = pdfs || [];
@@ -555,6 +588,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
         setPromoVideoBanner(mergedPromo);
         try { localStorage.setItem('samwedna_promo_video_banner', JSON.stringify(mergedPromo)); } catch { /* ignore */ }
+      }
+      if (remoteImageBanners && Array.isArray(remoteImageBanners.items) && (remoteImageBanners.initialized === true || remoteImageBanners.items.length > 0)) {
+        const sanitized: HomeImageBanner[] = remoteImageBanners.items.filter(
+          (b: any) => b && typeof b.id === 'string' && typeof b.imageUrl === 'string' && b.imageUrl.trim().length > 0
+        );
+        setHomeImageBanners(sanitized);
+        try {
+          localStorage.setItem('samwedna_top_image_banners', JSON.stringify({ items: sanitized, initialized: true }));
+        } catch { /* ignore */ }
       }
       if (deletedRemote) {
         remoteBuffersRef.current.deletedIds = {
@@ -708,6 +750,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     });
 
+    const unsubTopBanners = subscribeToPublicSetting('top_image_banners', (data) => {
+      if (data && Array.isArray(data.items) && (data.initialized === true || data.items.length > 0)) {
+        const sanitized: HomeImageBanner[] = data.items.filter(
+          (b: any) => b && typeof b.id === 'string' && typeof b.imageUrl === 'string' && b.imageUrl.trim().length > 0
+        );
+        setHomeImageBanners(sanitized);
+        try {
+          localStorage.setItem('samwedna_top_image_banners', JSON.stringify({ items: sanitized, initialized: true }));
+        } catch { /* ignore */ }
+      }
+    });
+
     const unsubSupabasePublic = subscribeToPublicSetting('supabase', (data) => {
       if (data && typeof data.url === 'string' && typeof data.anonKey === 'string' && data.url.startsWith('https://')) {
         setSupabasePublicSharedFlag(true);
@@ -763,6 +817,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unsubExams && unsubExams();
       unsubDeleted && unsubDeleted();
       unsubPromoVideo && unsubPromoVideo();
+      unsubTopBanners && unsubTopBanners();
       unsubSupabasePublic && unsubSupabasePublic();
       unsubSupabaseRealtime && unsubSupabaseRealtime();
       window.removeEventListener('focus', handleVisibilityOrFocus);
@@ -853,6 +908,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     } catch { /* ignore */ }
     return DEFAULT_PROMO_VIDEO_BANNER;
+  });
+
+  const [homeImageBanners, setHomeImageBanners] = useState<HomeImageBanner[]>(() => {
+    try {
+      const saved = localStorage.getItem('samwedna_top_image_banners');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && Array.isArray(parsed.items) && (parsed.initialized === true || parsed.items.length > 0)) {
+          return parsed.items.filter(
+            (b: any) => b && typeof b.id === 'string' && typeof b.imageUrl === 'string' && b.imageUrl.trim().length > 0
+          );
+        }
+      }
+    } catch { /* ignore */ }
+    return DEFAULT_HOME_IMAGE_BANNERS;
   });
 
   const [orders, setOrders] = useState<HardCopyOrder[]>(() => {
@@ -1595,6 +1665,51 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const persistHomeImageBanners = async (nextBanners: HomeImageBanner[], successMsg: string) => {
+    setHomeImageBanners(nextBanners);
+    const payload = { items: nextBanners, initialized: true, updatedAt: Date.now() };
+    try {
+      localStorage.setItem('samwedna_top_image_banners', JSON.stringify(payload));
+    } catch (e) { console.error(e); }
+
+    const [fbRes, sbRes] = await Promise.all([
+      savePublicSettingToFirestore('top_image_banners', payload),
+      AppSettingsService.saveSetting('top_image_banners', payload)
+    ]);
+
+    if (sbRes.success || fbRes.ok) {
+      showToast(successMsg, 'success');
+    } else {
+      showToast('Banners updated on this browser (connect Supabase or Firebase Admin to broadcast globally).', 'info');
+    }
+  };
+
+  const addHomeImageBanner = async (banner: Omit<HomeImageBanner, 'id' | 'createdAt'>) => {
+    const cleanUrl = (banner.imageUrl || '').trim();
+    if (!cleanUrl) {
+      showToast('Please provide a valid banner image URL or upload an image.', 'error');
+      return;
+    }
+    const newBanner: HomeImageBanner = {
+      id: `banner-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      imageUrl: cleanUrl,
+      title: banner.title?.trim() || undefined,
+      linkUrl: banner.linkUrl?.trim() || undefined,
+      createdAt: Date.now()
+    };
+    const next = [...homeImageBanners, newBanner];
+    await persistHomeImageBanners(next, 'New banner added & synced live for all visitors!');
+  };
+
+  const deleteHomeImageBanner = async (id: string) => {
+    const next = homeImageBanners.filter(b => b.id !== id);
+    await persistHomeImageBanners(next, 'Banner deleted & synced live for all visitors.');
+  };
+
+  const resetHomeImageBannersToDefaults = async () => {
+    await persistHomeImageBanners(DEFAULT_HOME_IMAGE_BANNERS, 'Default 4 banners restored & synced live!');
+  };
+
   const addTestSeries = async (test: TestSeriesExam) => {
     const enriched: TestSeriesExam = {
       ...test,
@@ -2096,6 +2211,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setActiveVideo,
         promoVideoBanner,
         updatePromoVideoBanner,
+        homeImageBanners,
+        addHomeImageBanner,
+        deleteHomeImageBanner,
+        resetHomeImageBannersToDefaults,
 
         // BooksBoon
         booksCatalog,
