@@ -3749,23 +3749,14 @@ export const AdminPanelView: React.FC = () => {
               {/* Live Preview Box */}
               <div className="lg:col-span-5 flex flex-col justify-between gap-2">
                 <span className="text-xs font-bold text-slate-700">Live Preview</span>
-                <div className="relative w-full aspect-[16/9] rounded-2xl overflow-hidden bg-slate-900 border border-slate-200 flex items-center justify-center">
+                <div className="relative w-full min-h-[160px] rounded-2xl overflow-hidden bg-slate-900 border border-slate-200 flex items-center justify-center">
                   {bannerUrlInput.trim() ? (
-                    <>
-                      <img
-                        src={bannerUrlInput.trim()}
-                        alt=""
-                        aria-hidden="true"
-                        referrerPolicy="no-referrer"
-                        className="absolute inset-0 w-full h-full object-cover blur-xl scale-110 opacity-35 pointer-events-none"
-                      />
-                      <img
-                        src={bannerUrlInput.trim()}
-                        alt={bannerTitleInput || 'Banner preview'}
-                        referrerPolicy="no-referrer"
-                        className="relative z-10 w-full h-full object-contain"
-                      />
-                    </>
+                    <img
+                      src={bannerUrlInput.trim()}
+                      alt={bannerTitleInput || 'Banner preview'}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-auto block"
+                    />
                   ) : (
                     <div className="text-center p-6 text-slate-400 space-y-2">
                       <ImageIcon className="w-8 h-8 mx-auto opacity-60" />
@@ -3774,7 +3765,7 @@ export const AdminPanelView: React.FC = () => {
                   )}
                 </div>
                 <p className="text-[11px] text-slate-500">
-                  Banners auto-switch every 4.5 seconds on the Home page with full artwork preserved (no text cropping).
+                  Banners auto-switch every 4.5 seconds on the Home page and automatically fill 100% of the width edge-to-edge.
                 </p>
               </div>
             </form>
@@ -3823,19 +3814,12 @@ export const AdminPanelView: React.FC = () => {
                     key={banner.id}
                     className="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50 flex flex-col"
                   >
-                    <div className="relative w-full aspect-[16/9] bg-slate-900 overflow-hidden">
-                      <img
-                        src={banner.imageUrl}
-                        alt=""
-                        aria-hidden="true"
-                        referrerPolicy="no-referrer"
-                        className="absolute inset-0 w-full h-full object-cover blur-xl scale-110 opacity-35 pointer-events-none"
-                      />
+                    <div className="relative w-full bg-slate-900 overflow-hidden">
                       <img
                         src={banner.imageUrl}
                         alt={banner.title || `Banner ${idx + 1}`}
                         referrerPolicy="no-referrer"
-                        className="relative z-10 w-full h-full object-contain"
+                        className="w-full h-auto block"
                       />
                       <span className="absolute top-2.5 left-2.5 z-20 px-2.5 py-1 rounded-full bg-slate-950/80 text-white text-[11px] font-bold">
                         Banner #{idx + 1}

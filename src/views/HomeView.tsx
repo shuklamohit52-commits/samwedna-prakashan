@@ -229,7 +229,7 @@ export const HomeView: React.FC = () => {
               onMouseEnter={() => setIsTopBannerPaused(true)}
               onMouseLeave={() => setIsTopBannerPaused(false)}
             >
-              <div className="relative w-full aspect-[16/9] sm:aspect-[21/9] lg:aspect-[16/5.8] rounded-2xl sm:rounded-3xl overflow-hidden bg-slate-900 border border-slate-800 shadow-2xl group">
+              <div className="relative w-full rounded-2xl sm:rounded-3xl overflow-hidden bg-slate-900 border border-slate-800 shadow-2xl group">
                 {homeImageBanners.map((banner, idx) => {
                   const isActive = idx === activeTopBannerIdx;
                   const isBroken = Boolean(brokenBannerIds[banner.id]);
@@ -241,28 +241,21 @@ export const HomeView: React.FC = () => {
                   const slideInner = (
                     <>
                       {!isBroken ? (
-                        <>
-                          {/* Ambient blurred backdrop prevents cropping or awkward side bars */}
-                          <img
-                            src={banner.imageUrl}
-                            alt=""
-                            aria-hidden="true"
-                            referrerPolicy="no-referrer"
-                            className="absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-35 pointer-events-none select-none"
-                          />
-                          <div className="absolute inset-0 bg-slate-950/35 pointer-events-none" />
-                          <img
-                            src={banner.imageUrl}
-                            alt={banner.title || `Featured Banner ${idx + 1}`}
-                            referrerPolicy="no-referrer"
-                            onError={() =>
-                              setBrokenBannerIds(prev => ({ ...prev, [banner.id]: true }))
-                            }
-                            className="relative z-10 w-full h-full object-contain select-none"
-                          />
-                        </>
+                        <img
+                          src={banner.imageUrl}
+                          alt={banner.title || `Featured Banner ${idx + 1}`}
+                          referrerPolicy="no-referrer"
+                          onError={() =>
+                            setBrokenBannerIds(prev => ({ ...prev, [banner.id]: true }))
+                          }
+                          className={
+                            isActive
+                              ? 'w-full h-auto block select-none'
+                              : 'w-full h-full object-cover object-top block select-none'
+                          }
+                        />
                       ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center bg-slate-900 text-slate-400 p-6 text-center gap-2">
+                        <div className="w-full aspect-[16/9] flex flex-col items-center justify-center bg-slate-900 text-slate-400 p-6 text-center gap-2">
                           <ImageIcon className="w-8 h-8 text-slate-500" />
                           <p className="text-xs font-semibold text-slate-300">
                             {banner.title || `Banner ${idx + 1} preview unavailable`}
@@ -276,8 +269,10 @@ export const HomeView: React.FC = () => {
                     <div
                       key={banner.id}
                       aria-hidden={!isActive}
-                      className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
-                        isActive ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
+                      className={`transition-opacity duration-500 ease-in-out ${
+                        isActive
+                          ? 'relative w-full opacity-100 z-10'
+                          : 'absolute inset-0 opacity-0 z-0 pointer-events-none'
                       }`}
                     >
                       {hasValidLink ? (
@@ -285,12 +280,12 @@ export const HomeView: React.FC = () => {
                           href={banner.linkUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="block w-full h-full relative"
+                          className="block w-full relative"
                         >
                           {slideInner}
                         </a>
                       ) : (
-                        <div className="w-full h-full relative">{slideInner}</div>
+                        <div className="w-full relative">{slideInner}</div>
                       )}
                     </div>
                   );
